@@ -1,0 +1,27 @@
+[package]
+name = "podium-ui"
+description = "GTK4 user interface for podium"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+podium-core = { workspace = true }
+podium-platform = { workspace = true }
+serde = { workspace = true }
+gtk = { workspace = true }
+gtk4-layer-shell = { workspace = true, optional = true }
+toml = { workspace = true }
+
+[features]
+layer-shell = ["dep:gtk4-layer-shell"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# X11 backend access: skip-taskbar/pager hints and the window XID.
+gdk4-x11 = "0.11"
+# Global hotkey (XGrabKey) and X11 queries (compositor selection owner).
+x11rb = "0.13"
+
+[lints]
+workspace = true
