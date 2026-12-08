@@ -1,20 +1,23 @@
-# Podium
+# Podium X11
 
-<img src="assets/podium-256.png" width="96" align="right" alt="Podium icon">
+<img src="assets/podium-x11-256.png" width="96" align="right" alt="Podium X11 icon">
 
-Podium is a macOS Launchpad-style (pre-Tahoe) application launcher for Wayland **and X11** desktops,
-written in Rust with GTK4.
+Podium X11 is a macOS Launchpad-style (pre-Tahoe) application launcher for **X11** desktops, written
+in Rust with GTK4. It is the X11-only sibling of the Wayland launcher
+[podium](https://github.com/amonisachicken/podium): the two are separate applications with separate
+binaries, application ids, desktop entries and configuration directories, so they can be installed
+and used side by side without interfering with each other.
 
-![podium showing the first page of the grid](docs/screenshot.png)
+![podium-x11 showing the first page of the grid](docs/screenshot.png)
 
 ![an open folder](docs/screenshot-folder.png)
 
 ![renaming a folder inline](docs/screenshot-rename.png)
 
-> **Status: feature-complete for daily use.** The launcher runs as an on-demand overlay with search
-> (including Chinese pinyin), folders, drag and drop, cross-page dragging, a GPU-blurred wallpaper,
-> a frosted-glass folder panel and a settings file. Development notes, debug aids and the roadmap
-> live in [docs/devlog.md](docs/devlog.md).
+> **Status: feature-complete for daily use on X11.** The launcher runs as a managed fullscreen
+> overlay with search (including Chinese pinyin), folders, drag and drop, cross-page dragging, a
+> GPU-blurred wallpaper, a frosted-glass folder panel, an X11 wallpaper/Plank integration layer and
+> a built-in global hotkey.
 
 ## Features
 
@@ -27,45 +30,56 @@ written in Rust with GTK4.
 - **Drag and drop**: reorder icons, drop onto another icon to create a folder, and drag across pages
   by holding at the screen edge.
 - **Keyboard support**: arrows, PageUp/PageDown, Enter, Escape and type-to-search.
-- **Real desktop wallpaper**: Podium finds your wallpaper and blurs it behind the grid, with a
-  frosted-glass folder panel.
-- **Wayland and X11**: layer-shell overlay on niri/sway/Hyprland/KWin, fullscreen fallback on
-  GNOME/Pantheon, and a managed fullscreen toplevel on X11 (kept out of taskbars) with an optional
-  built-in `Super+Space` grab. The X11 details are in [docs/x11.md](docs/x11.md).
-- **Application menu**: Open, Show in Files, Copy Launch Command, and Keep in Dock (Plank on X11,
-  the Pantheon dock on elementary).
+- **Real desktop wallpaper**: feh (`~/.fehbg`), nitrogen, Xfce, GNOME, KDE and i3 layouts are
+  discovered and blurred behind the grid, with a frosted-glass folder panel.
+- **X11 native**: a managed fullscreen toplevel with `skip-taskbar`/`skip-pager` hints, re-applied
+  fullscreen on every show, and an optional built-in `XGrabKey` hotkey (Super+Space by default).
+  See [docs/usage.md](docs/usage.md).
+- **Plank integration**: *Keep in Dock* writes a `.dockitem`, and a running Plank picks the icon up
+  live.
+- **Application menu**: Open, Show in Files, Copy Launch Command, and Keep in Dock.
 - **English and Simplified Chinese** UI, following the session locale.
 - **Bottom return strip**: a 120 px empty strip at the bottom; click it to return to the desktop.
-- **Single instance**: `podium-launcher toggle` shows or hides the running launcher;
-  `podium-launcher service` preloads it at login.
+- **Single instance**: `podium-x11 toggle` shows or hides the running launcher;
+  `podium-x11 service` preloads it at login.
+
+## Requirements
+
+- An X11 session (`XDG_SESSION_TYPE=x11` or just `DISPLAY`).
+- GTK 4.14 or newer, and Rust 1.88+ when building from source.
+- A compositing manager such as **picom**: the overlay window is RGBA, and without a compositor it
+  renders black. `podium-x11 doctor` reports whether one is running.
+- Optional: **Plank** for the *Keep in Dock* menu entry.
+
+Podium X11 refuses to start on Wayland; use the Wayland [podium](https://github.com/amonisachicken/podium)
+there instead.
 
 ## Install
 
 One command, user-local, no sudo:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/amonisachicken/podium/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/amonisachicken/podium-x11/main/install.sh | sh
 ```
 
-This installs `~/.local/bin/podium-launcher`, an application-menu entry, icons, AppStream metadata
-and an autostart preload. Pass `--no-autostart` to skip the preload, or `--uninstall` to remove it:
+This installs `~/.local/bin/podium-x11`, an application-menu entry, icons, AppStream metadata and an
+autostart preload. Pass `--no-autostart` to skip the preload, or `--uninstall` to remove it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/amonisachicken/podium/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/amonisachicken/podium-x11/main/install.sh | sh -s -- --uninstall
 ```
 
-The prebuilt release targets GTK 4.14+ and is built **without** the optional `layer-shell` feature
-(so it works across distributions); it falls back to a fullscreen window. Build with
-`--features layer-shell` for the overlay layer on niri/sway/Hyprland. The X11 path needs only GTK4's
-X11 backend (already part of a normal GTK4 install) and a compositor such as picom for the
-transparent overlay.
+Arch-based distributions can build the package from [packaging/PKGBUILD](packaging/PKGBUILD):
 
-See [docs/install.md](docs/install.md) for the installed file layout, source installation and
-removal.
+```sh
+cd packaging && makepkg -si
+```
+
+See [docs/install.md](docs/install.md) for the installed file layout and source builds.
 
 ## Build from source
 
-Requires GTK4 development files (4.14 or newer) and Rust 1.88+.
+Requires GTK4 development files (4.14 or newer) and Rust 1.88+:
 
 ```sh
 # Arch / CachyOS
@@ -74,42 +88,35 @@ sudo pacman -S --needed base-devel gtk4
 # Debian / Ubuntu
 sudo apt install build-essential libgtk-4-dev
 
-cargo build
+cargo build --release
 cargo test
-
-# Optional: overlay layer instead of a fullscreen window (needs libgtk4-layer-shell)
-sudo pacman -S gtk4-layer-shell
-cargo build --release -p podium --features layer-shell
 ```
 
-The binary is `target/release/podium-launcher`.
+The binary is `target/release/podium-x11`.
 
 ## Usage
 
 ```sh
-podium-launcher toggle    # show or hide the launcher (starts it if needed)
-podium-launcher service   # preload without showing (for autostart)
-podium-launcher quit      # stop the running instance
-podium-launcher scan      # list discovered applications
-podium-launcher doctor    # print session, paths and diagnostics
-podium-launcher layout    # print resolved pages
+podium-x11 toggle    # show or hide the launcher (starts it if needed)
+podium-x11 service   # preload without showing (for autostart)
+podium-x11 quit      # stop the running instance
+podium-x11 scan      # list discovered applications
+podium-x11 doctor    # print session, paths, compositor, hotkey and dock state
+podium-x11 layout    # print resolved pages
 ```
 
-When Podium is installed by `install.sh`, the binary lives in `~/.local/bin`, which may not be on
-your `PATH`; use `~/.local/bin/podium-launcher` or add that directory to `PATH`.
-
-On Wayland, bind a key to `~/.local/bin/podium-launcher toggle` in your desktop settings (for
-example Super+Space). On X11 podium grabs `Super+Space` itself; edit `[hotkey]` in
-`settings.toml` to change or disable that. See [docs/hotkey.md](docs/hotkey.md) for details.
+On X11 the launcher grabs **Super+Space** itself; press it to open, Escape or press it again to
+close. Click the empty strip at the bottom to return to the desktop. Change or disable the key under
+`[hotkey]` in the settings file; see [docs/hotkey.md](docs/hotkey.md).
 
 After changing a `.desktop` file or an icon image, see [docs/refresh.md](docs/refresh.md) for when a
-rescan is enough and when Podium needs a restart.
+rescan is enough and when the launcher needs a restart.
 
 ## Configuration
 
-Settings live in `$XDG_CONFIG_HOME/podium/settings.toml` (usually `~/.config/podium/settings.toml`).
-The file is created on first run with a comment above every key; every key is optional and
-out-of-range values are clamped. Restart the launcher after editing.
+Settings live in `$XDG_CONFIG_HOME/podium-x11/settings.toml` (usually
+`~/.config/podium-x11/settings.toml`). The file is created on first run with a comment above every
+key; every key is optional and out-of-range values are clamped. Restart the launcher after editing.
 
 ```toml
 [scroll]
@@ -142,19 +149,27 @@ blur_radius = 64.0
 scrim_alpha = 0.55
 
 [window]
-bottom_inset = 120       # empty click-to-return strip at the bottom (logical px)
+bottom_inset = 120        # empty click-to-return strip at the bottom (logical px)
 
 [hotkey]
-enabled = true           # X11 only; Wayland uses a compositor binding
-key = "Super+Space"      # e.g. "Ctrl+Alt+Return"
+enabled = true            # grab a global shortcut (X11)
+key = "Super+Space"       # e.g. "Ctrl+Alt+Return"
 ```
 
 ## Documentation
 
-- [X11 sessions: picom, Plank and the built-in hotkey](docs/x11.md)
-- [Installation and source build](docs/install.md)
+- [X11 overlay, compositor, hotkey, Plank and wallpaper](docs/usage.md)
 - [Global hotkey and autostart](docs/hotkey.md)
+- [Installation and source builds](docs/install.md)
 - [Refreshing applications and icons](docs/refresh.md)
-- [Development log: implementation notes, debug aids, roadmap](docs/devlog.md)
-- [Architecture and platform constraints](docs/tech-route.md)
+- [Development notes and the X11 pitfalls](docs/devlog.md)
 - [Layout file format](docs/layout-format.md)
+
+## Relationship to podium
+
+Podium X11 is derived from the Wayland launcher
+[podium](https://github.com/amonisachicken/podium) (same author, same MIT/Apache-2.0 licensing). It is
+maintained as its own repository and release: do not expect the two trees to stay in sync. The
+Wayland application is installed as `podium-launcher` with the application id `dev.podium.Podium` and
+configuration in `~/.config/podium`; Podium X11 uses `podium-x11`, `dev.podium.PodiumX11` and
+`~/.config/podium-x11`.

@@ -15,9 +15,9 @@ Podium 启动时会扫描应用，**每次显示启动台前也会重新扫描�
 如果希望它从布局中彻底移除：
 
 ```sh
-podium-launcher quit
-cp ~/.config/podium/layout.json ~/.config/podium/layout.json.bak
-$EDITOR ~/.config/podium/layout.json
+podium-x11 quit
+cp ~/.config/podium-x11/layout.json ~/.config/podium-x11/layout.json.bak
+$EDITOR ~/.config/podium-x11/layout.json
 ```
 
 删除对应的 `{"kind":"app","id":"xxx.desktop"}`；如果它在文件夹里，也要从 `folder.items` 中删除。
@@ -33,7 +33,7 @@ $EDITOR ~/.config/podium/layout.json
 ```sh
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor
 gtk-update-icon-cache -f -t ~/.local/share/icons/WhiteSur-light
-podium-launcher quit
+podium-x11 quit
 ```
 
 ## 重启 Podium
@@ -41,24 +41,24 @@ podium-launcher quit
 用户级安装（本仓库的 `install.sh`）：
 
 ```sh
-~/.local/bin/podium-launcher quit
-~/.local/bin/podium-launcher service >/dev/null 2>&1 &
+~/.local/bin/podium-x11 quit
+~/.local/bin/podium-x11 service >/dev/null 2>&1 &
 ```
 
-如果不想预加载，执行 `podium-launcher quit` 后直接按快捷键/点应用菜单即可，下一次启动会重新扫描
+如果不想预加载，执行 `podium-x11 quit` 后直接按快捷键/点应用菜单即可，下一次启动会重新扫描
 并重新加载图标。
 
-发行版包安装时，二进制通常在 `PATH` 中，直接运行 `podium-launcher` 即可。
+发行版包安装时，二进制通常在 `PATH` 中，直接运行 `podium-x11` 即可。
 
 ## 诊断
 
 ```sh
-podium-launcher doctor
+podium-x11 doctor
 ```
 
 会打印布局路径、设置路径、应用数量、扫描排除项和当前 overlay 策略。
 
 ## 以后
 
-如果希望不退出进程就强制重扫并清空图标缓存，可以增加一个 `podium-launcher refresh` 的 IPC 命令；
+如果希望不退出进程就强制重扫并清空图标缓存，可以增加一个 `podium-x11 refresh` 的 IPC 命令；
 当前版本没有这个命令，重启进程是可靠的做法。

@@ -1,0 +1,42 @@
+# Maintainer: amonisachicken <53299824+amonisachicken@users.noreply.github.com>
+# Podium X11 is a separate application from the Wayland `podium` package: the
+# two use different binaries, application ids and config directories and can be
+# installed at the same time.
+pkgname=podium-x11
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="macOS Launchpad-style application launcher for X11"
+arch=('x86_64')
+url="https://github.com/amonisachicken/podium-x11"
+license=('MIT' 'Apache')
+depends=('gtk4' 'glibc' 'gcc-libs')
+makedepends=('cargo' 'rust')
+optdepends=(
+    'picom: compositing for the transparent overlay'
+    'plank: pin applications from the context menu'
+)
+provides=("$pkgname")
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname-$pkgver"
+    cargo build --release --locked -p podium-x11
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 target/release/podium-x11 "$pkgdir/usr/bin/podium-x11"
+    install -Dm644 packaging/dev.podium.PodiumX11.desktop \
+        "$pkgdir/usr/share/applications/dev.podium.PodiumX11.desktop"
+    install -Dm644 packaging/dev.podium.PodiumX11.metainfo.xml \
+        "$pkgdir/usr/share/metainfo/dev.podium.PodiumX11.metainfo.xml"
+    for size in 32 64 128 256 512; do
+        install -Dm644 "assets/podium-x11-$size.png" \
+            "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/dev.podium.PodiumX11.png"
+    done
+    install -Dm644 assets/podium-x11.svg \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.podium.PodiumX11.svg"
+    install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+    install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+}

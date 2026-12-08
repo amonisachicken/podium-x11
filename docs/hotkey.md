@@ -1,75 +1,60 @@
-# 全局唤起（hotkey）
+# 全局唤起与自启动
 
-> **X11 上不一样**：podium 会自己用 `XGrabKey` 抓一个全局快捷键（默认 Super+Space，可在
-> `settings.toml` 的 `[hotkey]` 里改或关掉），不需要再绑桌面快捷键。下面的内容针对 Wayland。
-> X11 的细节见 [x11.md](x11.md)。
+podium-x11 在 X11 上**自己抓键盘**：默认 `Super+Space`，通过 `XGrabKey` 实现，不需要在窗口管理器
+里另绑快捷键。快捷键、启用开关都在 `~/.config/podium-x11/settings.toml` 的 `[hotkey]` 里：
 
-Wayland 下 podium **不抓键盘**：由合成器或桌面把快捷键映射到 `podium-launcher toggle`。这不是偷懒，是 Wayland 的现实：
+```toml
+[hotkey]
+enabled = true
+key = "Super+Space"
+```
 
-- 没有跨合成器的全局热键协议；
-- `org.freedesktop.portal.GlobalShortcuts` 在 GNOME 48+、KDE 6+ 可用，但在 niri / Hyprland / sway 上通常仍要求用户在合成器配置里确认一次；
-- Pantheon、旧版 GNOME、以及大部分轻量合成器根本没有可用的 portal 后端。
-
-把绑定交给合成器，行为最可预测、权限最小，也不会因为 portal 后端缺失而失效。
+- 支持 `shift` / `ctrl` / `alt` / `super`（`win`、`meta`、`mod4` 同义）和常见键名（`space`、
+  `return`、`escape`、`tab`、方向键、字母、数字、标点）。
+- 抓取会同时注册 Caps Lock / Num Lock 变体。
+- 如果组合已被别的程序占用，`PODIUM_DEBUG=1` 会在 stderr 打出 `cannot grab ...`；启动台仍可
+  用下面的命令方式打开。
+- 改完配置要重启实例：`podium-x11 quit`，再 `podium-x11 toggle`。
 
 ## 三种进程状态
 
 | 命令 | 行为 |
 |---|---|
-| `podium-launcher service` | 预加载：创建窗口但不显示，进程常驻。放进登录自启动，第一次按快捷键就没有冷启动延迟 |
-| `podium-launcher toggle` | 显示 / 隐藏（转发给已运行的实例；没有实例时会自己启动） |
-| `podium-launcher quit` | 让运行中的实例退出 |
+| `podium-x11 service` | 预加载：创建窗口但不显示，进程常驻。放进登录自启动，第一次按快捷键就没有冷启动延迟 |
+| `podium-x11 toggle` | 显示 / 隐藏（转发给已运行的实例；没有实例时会自己启动） |
+| `podium-x11 quit` | 让运行中的实例退出 |
 
-单实例由 `GtkApplication`（D-Bus 名 `dev.podium.Podium`）保证，不需要 pid 文件或锁。
+单实例由 `GtkApplication`（D-Bus 名 `dev.podium.PodiumX11`）保证，不需要 pid 文件或锁。
 
-> 如果按 [install.md](install.md) 做用户级安装，`~/.local/bin` 可能不在 `PATH` 里；自定义快捷键的
-> 命令请写绝对路径，例如 `/home/你的用户名/.local/bin/podium-launcher toggle`；系统包安装时把路径换成 `/usr/bin/podium-launcher`。
+> 如果按 [install.md](install.md) 做用户级安装，`~/.local/bin` 可能不在 `PATH` 里；命令请写绝对
+> 路径，例如 `/home/你的用户名/.local/bin/podium-x11 toggle`；系统包安装时用 `/usr/bin/podium-x11`。
 
-## 绑定示例
+## 自启动
 
-### niri（`~/.config/niri/config.kdl`）
+安装脚本会写一条 XDG autostart 项：
 
-```kdl
-binds {
-    Mod+Space { spawn "podium" "toggle"; }
-}
+```
+~/.config/autostart/dev.podium.PodiumX11.desktop
 ```
 
-### Hyprland（`~/.config/hypr/hyprland.conf`）
+openbox 会通过 `openbox-xdg-autostart` 执行它（其它桌面环境同样支持 XDG autostart）。如果你的
+会话没有跑 XDG autostart，可以把下面这行加到 `~/.config/openbox/autostart`：
+
+```sh
+pgrep -x podium-x11 >/dev/null || /home/你的用户名/.local/bin/podium-x11 service &
+```
+
+systemd 用户服务也可以：
 
 ```ini
-bind = SUPER, Space, exec, podium-launcher toggle
-```
-
-### Sway / labwc / river（`~/.config/sway/config`）
-
-```
-bindsym $mod+space exec podium-launcher toggle
-```
-
-### KDE Plasma
-
-系统设置 → 快捷键 → 添加命令 → 命令填 `podium-launcher toggle`，绑定任意键。
-
-### GNOME / Pantheon / 其他 GNOME 系
-
-设置 → 键盘 → 自定义快捷键 → 命令填 `podium-launcher toggle`。
-
-> GNOME 没有 layer-shell，podium 会退化成全屏窗口（见下文）。
-
-## 登录自启动（可选）
-
-冷启动（扫描 + 创建窗口）大约几百毫秒；想做到「按下即出」，让 podium 常驻：
-
-```ini
-# ~/.config/systemd/user/podium-launcher.service
+# ~/.config/systemd/user/podium-x11.service
 [Unit]
-Description=podium launcher
+Description=Podium X11 launcher
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=%h/.local/bin/podium-launcher service
+ExecStart=%h/.local/bin/podium-x11 service
 Restart=on-failure
 
 [Install]
@@ -78,38 +63,29 @@ WantedBy=graphical-session.target
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now podium-launcher.service
+systemctl --user enable --now podium-x11.service
 ```
 
-或者直接写进合成器的 autostart：
+## 不使用内建热键
 
-```sh
-podium-launcher service &
+把 `[hotkey] enabled = false`，然后在窗口管理器里绑定 `podium-x11 toggle` 即可。例如 openbox
+`~/.config/openbox/rc.xml`：
+
+```xml
+<keybind key="W-space">
+  <action name="Execute">
+    <command>podium-x11 toggle</command>
+  </action>
+</keybind>
 ```
 
 ## 验证
 
 ```sh
-PODIUM_DEBUG=1 podium-launcher service &   # 后台
-PODIUM_DEBUG=1 podium-launcher toggle      # 显示
-podium-launcher toggle                     # 隐藏
-podium-launcher quit                       # 退出
+PODIUM_DEBUG=1 podium-x11 service &   # 后台
+PODIUM_DEBUG=1 podium-x11 toggle      # 显示
+podium-x11 toggle                     # 隐藏
+podium-x11 quit                       # 退出
 ```
 
-`PODIUM_DEBUG=1` 会把 overlay 模式（`LayerShell` / `Fullscreen` / `X11`）、热键状态和显隐事件打到
-stderr。
-
-## layer-shell
-
-在支持 `zwlr_layer_shell_v1` 的合成器（niri、sway、Hyprland、river、labwc、KWin 6）上，podium 会使用 overlay 层 + 独占键盘焦点，而不是全屏窗口：
-
-```sh
-# 1. 安装 C 库
-sudo pacman -S gtk4-layer-shell     # Arch
-sudo apt install libgtk4-layer-shell0  # Debian/Ubuntu（包名可能不同）
-
-# 2. 带 feature 构建
-cargo build --release -p podium --features layer-shell
-```
-
-运行时如果合成器不支持该协议（GNOME、Pantheon），会自动退回全屏 toplevel，**不需要重新编译**。没有安装 C 库的用户可以用默认构建，功能不受影响（除了没有 overlay 层）。
+`PODIUM_DEBUG=1` 会把热键抓取、事件和显隐事件打到 stderr。

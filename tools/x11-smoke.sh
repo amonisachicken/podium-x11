@@ -38,8 +38,8 @@ if [ "${PODIUM_X11_SMOKE_BUS:-}" != 1 ] && command -v dbus-run-session >/dev/nul
     exec dbus-run-session -- "$0" "$@"
 fi
 
-BIN=${PODIUM_BIN:-"$ROOT/target/release/podium-launcher"}
-[ -x "$BIN" ] || BIN="$ROOT/target/debug/podium-launcher"
+BIN=${PODIUM_BIN:-"$ROOT/target/release/podium-x11"}
+[ -x "$BIN" ] || BIN="$ROOT/target/debug/podium-x11"
 if [ ! -x "$BIN" ]; then
     echo "x11-smoke: build the launcher first (cargo build --release)" >&2
     exit 1
@@ -127,7 +127,7 @@ window_ids() {
 
 podium_window() {
     for id in $(window_ids); do
-        if xprop -id "$id" WM_CLASS 2>/dev/null | grep -q '"podium"'; then
+        if xprop -id "$id" WM_CLASS 2>/dev/null | grep -q '"podium-x11"'; then
             echo "$id"
         fi
     done

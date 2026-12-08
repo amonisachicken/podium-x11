@@ -1,6 +1,6 @@
 # 布局存储格式建议
 
-podium 现在把布局写在 `$XDG_CONFIG_HOME/podium/layout.json`。下面是为什么这么选，以及将来如果要换格式该换什么。
+podium-x11 现在把布局写在 `$XDG_CONFIG_HOME/podium-x11/layout.json`。下面是为什么这么选，以及将来如果要换格式该换什么。
 
 ## 先决定「存什么」，再决定「用什么格式」
 
@@ -55,7 +55,7 @@ layout version=1 {
 3. **未知字段容忍**：`#[serde(default)]` + 不 `deny_unknown_fields`，这样降级运行不会毁掉文件。
 4. **原子写**：临时文件 → `fsync` → `rename`（已实现）。
 5. **id 是唯一真相**：只存 desktop id，名称/图标/命令每次扫描重读；应用升级不需要迁移。
-6. **可导出/导入**：`podium-launcher layout export` / `import`，给用户一个"换机器带走布局"的逃生口；也方便你写测试。
+6. **可导出/导入**：`podium-x11 layout export` / `import`，给用户一个"换机器带走布局"的逃生口；也方便你写测试。
 7. **不要把运行时状态混进布局**：当前页、搜索词、窗口位置放 `state.json` 或直接不持久化。布局是"用户的安排"，状态是"这一刻的样子"。
 
 ## 页面要不要显式存？

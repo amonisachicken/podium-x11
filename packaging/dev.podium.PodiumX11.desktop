@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Podium
-Name[zh_CN]=Podium 启动台
+Name=Podium X11
+Name[zh_CN]=Podium X11 启动台
 GenericName=Application Launcher
 GenericName[zh_CN]=应用启动台
-Comment=Launchpad-style application launcher for Wayland and X11
-Comment[zh_CN]=Wayland 与 X11 下的 Launchpad 风格应用启动台
-Exec=podium-launcher toggle
-Icon=dev.podium.Podium
+Comment=Launchpad-style application launcher for X11
+Comment[zh_CN]=X11 下的 Launchpad 风格应用启动台
+Exec=podium-x11 toggle
+Icon=dev.podium.PodiumX11
 Terminal=false
 Categories=Utility;GTK;
 Keywords=launcher;launchpad;apps;applications;启动台;应用;
