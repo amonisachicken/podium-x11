@@ -1,4 +1,4 @@
-//! `podium-launcher` command line entry point.
+//! `podium-x11` command line entry point.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -18,9 +18,9 @@ use podium_ui::UiCommand;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "podium-launcher",
+    name = "podium-x11",
     version,
-    about = "A macOS Launchpad style application launcher for Wayland and X11",
+    about = "A macOS Launchpad style application launcher for X11",
     long_about = None
 )]
 struct Cli {
@@ -60,7 +60,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("podium: {error:#}");
+            eprintln!("podium-x11: {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -86,7 +86,7 @@ fn run() -> Result<ExitCode> {
 
 fn debug(message: &str) {
     if std::env::var_os("PODIUM_DEBUG").is_some() {
-        eprintln!("podium: {message}");
+        eprintln!("podium-x11: {message}");
     }
 }
 
@@ -101,8 +101,8 @@ fn scan_options(roots: Vec<PathBuf>) -> ScanOptions {
 fn run_gui(command: UiCommand, started: Instant) -> Result<ExitCode> {
     let session = SessionInfo::detect();
     session
-        .require_supported()
-        .context("podium needs a Wayland or X11 session")?;
+        .require_x11()
+        .context("podium-x11 needs an X11 session")?;
 
     // A quit request is forwarded to the running instance; it does not need a
     // fresh scan in this process.
@@ -113,20 +113,20 @@ fn run_gui(command: UiCommand, started: Instant) -> Result<ExitCode> {
         let path = layout_path(&xdg);
         let (mut layout, error) = load_or_default(&path);
         if let Some(error) = error {
-            eprintln!("podium: warning: {error}");
+            eprintln!("podium-x11: warning: {error}");
         }
 
         let snapshot = Scanner::new(scan_options(Vec::new())).scan();
         debug(&format!("scan: {} ms", started.elapsed().as_millis()));
         if snapshot.is_empty() {
-            eprintln!("podium: warning: no applications found");
+            eprintln!("podium-x11: warning: no applications found");
         }
 
         let report = layout.reconcile(&snapshot);
         if !report.added.is_empty()
             && let Err(error) = save(&path, &layout)
         {
-            eprintln!("podium: failed to save layout: {error}");
+            eprintln!("podium-x11: failed to save layout: {error}");
         }
 
         debug(&format!(
@@ -184,25 +184,12 @@ fn run_doctor() -> Result<ExitCode> {
     let locale = podium_core::LocaleChain::from_env();
 
     let mut out = String::new();
-    let _ = writeln!(out, "Podium {}", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(out, "Podium X11 {}", env!("CARGO_PKG_VERSION"));
     let _ = writeln!(out, "gtk: {}", podium_ui::gtk_version());
-    let pantheon = session
-        .desktops
-        .iter()
-        .any(|desktop| desktop.eq_ignore_ascii_case("Pantheon"));
-    let overlay = if session.is_x11() {
-        "Fullscreen (X11, skip-taskbar)".to_owned()
-    } else if pantheon {
-        "Fullscreen (Pantheon fallback)".to_owned()
-    } else if podium_ui::layer_shell_compiled() {
-        format!("{:?}", session.overlay_strategy())
-    } else {
-        "Fullscreen (layer-shell feature not compiled)".to_owned()
-    };
     let _ = writeln!(
         out,
-        "session: {:?} ({:?}), overlay: {}",
-        session.kind, session.compositor, overlay
+        "session: {:?}, overlay: Fullscreen (skip-taskbar)",
+        session.kind
     );
     let _ = writeln!(out, "desktops: {}", session.desktops.join(", "));
     let _ = writeln!(
@@ -232,7 +219,7 @@ fn run_doctor() -> Result<ExitCode> {
         let _ = writeln!(out, "layout warning: {error}");
     }
 
-    let settings_file = xdg.config_home().join("podium").join("settings.toml");
+    let settings_file = xdg.podium_config_dir().join("settings.toml");
     let _ = writeln!(
         out,
         "settings: {} ({})",
@@ -246,11 +233,11 @@ fn run_doctor() -> Result<ExitCode> {
     let _ = writeln!(
         out,
         "wallpaper: {}",
-        podium_ui::detected_wallpaper(&session)
+        podium_ui::detected_wallpaper()
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "none detected".to_owned())
     );
-    let _ = writeln!(out, "hotkey: {}", podium_ui::hotkey_summary(&session));
+    let _ = writeln!(out, "hotkey: {}", podium_ui::hotkey_summary());
     if session.is_x11() {
         let compositor = match podium_ui::compositing_manager_running() {
             Some(true) => "running".to_owned(),
@@ -275,7 +262,7 @@ fn run_layout() -> Result<ExitCode> {
     let path = layout_path(&xdg);
     let (mut layout, error) = load_or_default(&path);
     if let Some(error) = error {
-        eprintln!("podium: warning: {error}");
+        eprintln!("podium-x11: warning: {error}");
     }
 
     let snapshot = Scanner::new(scan_options(Vec::new())).scan();

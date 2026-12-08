@@ -144,7 +144,7 @@ fn grab_and_listen(spec: &str, state: &State) -> Result<(), String> {
                         }
                         other => format!("{other:?}"),
                     };
-                    eprintln!("podium: hotkey event {detail}");
+                    eprintln!("podium-x11: hotkey event {detail}");
                 }
                 if let Event::KeyPress(press) = &event
                     && press.detail == keycode
@@ -160,7 +160,7 @@ fn grab_and_listen(spec: &str, state: &State) -> Result<(), String> {
             }
             Ok(None) => thread::sleep(Duration::from_millis(10)),
             Err(error) => {
-                eprintln!("podium: hotkey poll failed: {error}");
+                eprintln!("podium-x11: hotkey poll failed: {error}");
                 break;
             }
         }

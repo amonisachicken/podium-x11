@@ -1,4 +1,4 @@
-//! User-visible tuning knobs, stored in `~/.config/podium/settings.toml`.
+//! User-visible tuning knobs, stored in `~/.config/podium-x11/settings.toml`.
 //!
 //! The defaults reproduce the values that were previously hard-coded, so an
 //! absent file changes nothing. Out-of-range values are clamped instead of
@@ -87,10 +87,9 @@ pub struct WindowSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HotkeySettings {
-    /// Whether podium grabs a global key itself. Only used on X11: Wayland
-    /// compositors own the keymap, so there the shortcut is a desktop binding.
+    /// Whether podium-x11 grabs a global key itself.
     pub enabled: bool,
-    /// X11 key specification, for example `Super+Space` or `Ctrl+Alt+Return`.
+    /// Key specification, for example `Super+Space` or `Ctrl+Alt+Return`.
     pub key: String,
 }
 
@@ -179,7 +178,7 @@ impl Default for WallpaperSettings {
 
 impl Settings {
     pub fn path(xdg: &XdgPaths) -> PathBuf {
-        xdg.config_home().join("podium").join(FILE_NAME)
+        xdg.podium_config_dir().join(FILE_NAME)
     }
 
     /// Load the settings file, falling back to defaults. Creates a default
@@ -194,7 +193,7 @@ impl Settings {
                 return settings;
             }
             Err(error) => {
-                eprintln!("podium: cannot read {}: {error}", path.display());
+                eprintln!("podium-x11: cannot read {}: {error}", path.display());
                 return Self::default();
             }
         };
@@ -202,7 +201,7 @@ impl Settings {
         match toml::from_str::<Self>(&text) {
             Ok(settings) => settings.sanitized(),
             Err(error) => {
-                eprintln!("podium: {}: {error}; using defaults", path.display());
+                eprintln!("podium-x11: {}: {error}; using defaults", path.display());
                 Self::default()
             }
         }
@@ -215,7 +214,7 @@ impl Settings {
             Ok(settings) => Some(settings.sanitized()),
             Err(error) => {
                 eprintln!(
-                    "podium: {}: {error}; using defaults",
+                    "podium-x11: {}: {error}; using defaults",
                     Self::path(xdg).display()
                 );
                 Some(Self::default())
@@ -263,8 +262,8 @@ fn number(value: f64) -> String {
 /// `Settings::default()` so the file cannot drift from the real defaults.
 fn commented_defaults(settings: &Settings) -> String {
     format!(
-        "# Podium settings. Every key is optional; out-of-range values are clamped.
-# Restart the launcher (podium-launcher quit, then start it again) after editing.
+        "# Podium X11 settings. Every key is optional; out-of-range values are clamped.
+# Restart the launcher (podium-x11 quit, then start it again) after editing.
 
 [scroll]
 # Scroll units that move exactly one page during a touchpad gesture.
@@ -318,10 +317,9 @@ scrim_alpha = {scrim_alpha}
 bottom_inset = {bottom_inset}
 
 [hotkey]
-# Grab a global shortcut for toggling the launcher. X11 only: Wayland
-# compositors own the keymap, so bind `podium-launcher toggle` there instead.
+# Grab a global shortcut for toggling the launcher with XGrabKey.
 enabled = {hotkey_enabled}
-# X11 key spec: modifiers plus a key, for example Super+Space or Ctrl+Alt+Return.
+# Key spec: modifiers plus a key, for example Super+Space or Ctrl+Alt+Return.
 key = \"{hotkey_key}\"
 ",
         units_per_page = number(settings.scroll.units_per_page),
@@ -352,12 +350,12 @@ fn write_default(path: &Path, settings: &Settings) {
         return;
     };
     if let Err(error) = std::fs::create_dir_all(parent) {
-        eprintln!("podium: cannot create {}: {error}", parent.display());
+        eprintln!("podium-x11: cannot create {}: {error}", parent.display());
         return;
     }
     let text = commented_defaults(settings);
     if let Err(error) = std::fs::write(path, text) {
-        eprintln!("podium: cannot write {}: {error}", path.display());
+        eprintln!("podium-x11: cannot write {}: {error}", path.display());
     }
 }
 

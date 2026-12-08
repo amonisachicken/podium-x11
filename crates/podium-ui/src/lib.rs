@@ -1,20 +1,16 @@
-//! GTK4 user interface for podium.
+//! GTK4 user interface for podium-x11.
 //!
 //! The window is an on-demand overlay, not a regular application window:
 //!
-//! * the process stays alive while hidden, so a second `podium-launcher` invocation only
-//!   toggles the existing window through `GApplication` activation;
-//! * on compositors that implement `zwlr_layer_shell_v1` the window is anchored
-//!   to every edge on the overlay layer with exclusive keyboard focus;
-//! * everywhere else (GNOME, Pantheon, ...) it falls back to a fullscreen
-//!   toplevel;
-//! * on X11 it is a fullscreen toplevel with `skip-taskbar`/`skip-pager` hints,
-//!   re-fullscreened on every show (a window manager drops the state when the
-//!   window is unmapped) and with an optional built-in `XGrabKey` hotkey.
+//! * the process stays alive while hidden, so a second `podium-x11` invocation
+//!   only toggles the existing window through `GApplication` activation;
+//! * the overlay is an X11 fullscreen toplevel with `skip-taskbar`/`skip-pager`
+//!   hints, re-fullscreened on every show (a window manager drops the state
+//!   when the window is unmapped);
+//! * a built-in `XGrabKey` hotkey (Super+Space by default) toggles it.
 //!
 //! The icon grid is the custom [`grid::PodiumGrid`] widget.
 
-mod dock;
 mod grid;
 #[cfg(target_os = "linux")]
 mod hotkey;
@@ -46,7 +42,7 @@ use podium_platform::SessionInfo;
 use grid::{GridChange, PodiumGrid};
 use icons::IconCache;
 
-const APP_ID: &str = "dev.podium.Podium";
+const APP_ID: &str = "dev.podium.PodiumX11";
 
 /// Minimum time the overlay stays visible before focus loss can hide it.
 const MIN_VISIBLE: Duration = Duration::from_millis(600);
@@ -75,30 +71,24 @@ window.csd,
 }
 ";
 
-/// The wallpaper podium would use in this session, for `podium doctor`.
-pub fn detected_wallpaper(session: &SessionInfo) -> Option<std::path::PathBuf> {
-    wallpaper::detect(session.is_x11())
+/// The wallpaper podium-x11 would use, for `podium-x11 doctor`.
+pub fn detected_wallpaper() -> Option<std::path::PathBuf> {
+    wallpaper::detect()
 }
 
-/// The detected dock backend, for `podium doctor`.
+/// The detected dock backend, for `podium-x11 doctor`.
 pub fn dock_info() -> Option<String> {
-    dock::Dock::detect().map(|dock| dock.description())
+    plank::Plank::detect().map(|dock| dock.description())
 }
 
 /// Whether an X11 compositing manager is running. `None` outside X11 or when
 /// the display cannot be queried; the launcher's RGBA window needs one.
 pub fn compositing_manager_running() -> Option<bool> {
-    if !SessionInfo::detect().is_x11() {
-        return None;
-    }
     platform::compositing_manager_running()
 }
 
-/// One-line hotkey status for `podium doctor`.
-pub fn hotkey_summary(session: &SessionInfo) -> String {
-    if !session.is_x11() {
-        return "compositor binding (bind `podium-launcher toggle`)".to_owned();
-    }
+/// One-line hotkey status for `podium-x11 doctor`.
+pub fn hotkey_summary() -> String {
     let settings = settings::Settings::load_existing(&XdgPaths::from_env()).unwrap_or_default();
     if !settings.hotkey.enabled {
         return "disabled in settings.toml".to_owned();
@@ -211,7 +201,6 @@ struct UiState {
     snapshot: RefCell<ScanSnapshot>,
     spec: Cell<GridSpec>,
     layout_path: PathBuf,
-    overlay_mode: Cell<OverlayMode>,
     was_active: Cell<bool>,
     shown_at: Cell<Option<Instant>>,
     active_since: Cell<Option<Instant>>,
@@ -254,7 +243,6 @@ pub fn run(
         snapshot: RefCell::new(snapshot),
         spec: Cell::new(GridSpec::LAUNCHPAD),
         layout_path: layout_path(&xdg),
-        overlay_mode: Cell::new(OverlayMode::Fullscreen),
         was_active: Cell::new(false),
         shown_at: Cell::new(None),
         active_since: Cell::new(None),
@@ -280,7 +268,7 @@ pub fn run(
         }
     });
 
-    let code = application.run_with_args(&["podium", command.argument()]);
+    let code = application.run_with_args(&["podium-x11", command.argument()]);
     i32::from(code)
 }
 
@@ -348,7 +336,7 @@ fn start_hotkey(application: &gtk::Application, state: &Rc<UiState>) {
                 return glib::ControlFlow::Continue;
             };
             if let Some(error) = hotkey.take_error() {
-                eprintln!("podium: {error}");
+                eprintln!("podium-x11: {error}");
             }
             hotkey.pressed()
         };
@@ -412,11 +400,9 @@ fn show_window(window: &gtk::ApplicationWindow, state: &Rc<UiState>) {
         .warm_ticket
         .set(state.warm_ticket.get().wrapping_add(1));
     window.present();
-    if state.overlay_mode.get() == OverlayMode::X11 {
-        // An X11 window manager drops the fullscreen state when `hide_window`
-        // unmaps the window, so it must be put back on every show.
-        window.fullscreen();
-    }
+    // An X11 window manager drops the fullscreen state when `hide_window`
+    // unmaps the window, so it must be put back on every show.
+    window.fullscreen();
     if let Some(grid) = state.grid.borrow().as_ref() {
         grid.mark_presented(Instant::now());
     }
@@ -452,7 +438,7 @@ fn show_window(window: &gtk::ApplicationWindow, state: &Rc<UiState>) {
     if std::env::var_os("PODIUM_DEBUG").is_some()
         && let Some(renderer) = window.native().and_then(|native| native.renderer())
     {
-        eprintln!("podium: gsk renderer {}", renderer.type_().name());
+        eprintln!("podium-x11: gsk renderer {}", renderer.type_().name());
     }
 
     // Debug aid for screenshots on compositors where external tools are not
@@ -504,7 +490,7 @@ fn refresh_apps(state: &Rc<UiState>) {
         if !report.added.is_empty()
             && let Err(error) = save(&state.layout_path, &layout)
         {
-            eprintln!("podium: failed to save layout: {error}");
+            eprintln!("podium-x11: failed to save layout: {error}");
         }
         report.added
     };
@@ -550,25 +536,25 @@ pub(crate) fn capture_widget(widget: &impl IsA<gtk::Widget>, path: &std::path::P
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, width, height);
     let Some(node) = snapshot.to_node() else {
-        eprintln!("podium: could not snapshot the widget");
+        eprintln!("podium-x11: could not snapshot the widget");
         return;
     };
     let Some(renderer) = widget.native().and_then(|native| native.renderer()) else {
-        eprintln!("podium: widget has no renderer");
+        eprintln!("podium-x11: widget has no renderer");
         return;
     };
 
     let texture = renderer.render_texture(&node, None::<&graphene::Rect>);
     match texture.save_to_png(path) {
         Ok(()) => debug(&format!("screenshot saved to {}", path.display())),
-        Err(error) => eprintln!("podium: failed to save screenshot: {error}"),
+        Err(error) => eprintln!("podium-x11: failed to save screenshot: {error}"),
     }
 }
 
 fn build_window(application: &gtk::Application, state: &Rc<UiState>) -> gtk::ApplicationWindow {
     let window = gtk::ApplicationWindow::builder()
         .application(application)
-        .title("Podium")
+        .title("Podium X11")
         .decorated(false)
         .default_width(1280)
         .default_height(800)
@@ -576,8 +562,7 @@ fn build_window(application: &gtk::Application, state: &Rc<UiState>) -> gtk::App
     window.add_css_class("podium-overlay");
 
     // Must happen before the window is realized.
-    let mode = setup_overlay(&window, &state.session);
-    state.overlay_mode.set(mode);
+    window.fullscreen();
     if state.session.is_x11() {
         let hinted = window.clone();
         window.connect_realize(move |_| {
@@ -585,7 +570,7 @@ fn build_window(application: &gtk::Application, state: &Rc<UiState>) -> gtk::App
             debug(&format!("x11 window hints applied: {applied}"));
         });
     }
-    debug(&format!("overlay mode: {mode:?}"));
+    debug("overlay: X11 fullscreen, skip-taskbar");
     debug(&format!("language: {:?}", state.messages.language()));
 
     let display = gdk::Display::default().expect("a display");
@@ -599,7 +584,7 @@ fn build_window(application: &gtk::Application, state: &Rc<UiState>) -> gtk::App
     let provider = gtk::CssProvider::new();
     provider.connect_parsing_error(|_, section, error| {
         eprintln!(
-            "podium: CSS error at {}: {error}",
+            "podium-x11: CSS error at {}: {error}",
             section.start_location().lines()
         );
     });
@@ -794,7 +779,7 @@ fn build_window(application: &gtk::Application, state: &Rc<UiState>) -> gtk::App
                 grid_for_change.begin_main_drag_at(index, at, start);
             }
             if let Err(error) = save(&state.layout_path, &layout) {
-                eprintln!("podium: failed to save layout: {error}");
+                eprintln!("podium-x11: failed to save layout: {error}");
             }
         });
     }
@@ -864,7 +849,7 @@ fn apply_rename(state: &Rc<UiState>, grid: &PodiumGrid, folder_index: usize, nam
         .warm_revision
         .set(state.warm_revision.get().wrapping_add(1));
     if let Err(error) = save(&state.layout_path, &layout) {
-        eprintln!("podium: failed to save layout: {error}");
+        eprintln!("podium-x11: failed to save layout: {error}");
     }
 }
 
@@ -948,7 +933,7 @@ fn warm_while_hidden(
 }
 
 fn install_wallpaper(window: &gtk::ApplicationWindow, state: &Rc<UiState>) {
-    let Some(path) = wallpaper::detect(state.session.is_x11()) else {
+    let Some(path) = wallpaper::detect() else {
         return;
     };
     let width = f64::from(window.width());
@@ -977,7 +962,7 @@ fn install_wallpaper(window: &gtk::ApplicationWindow, state: &Rc<UiState>) {
         Ok(texture) => texture,
         Err(error) => {
             eprintln!(
-                "podium: failed to load wallpaper {}: {error}",
+                "podium-x11: failed to load wallpaper {}: {error}",
                 path.display()
             );
             return;
@@ -1136,14 +1121,7 @@ fn connect_focus(window: &gtk::ApplicationWindow, state: &Rc<UiState>) {
     // mapped, or when the pointer is over another window), which made the
     // launcher flash and disappear when started from a terminal.
     let force_keep_open = std::env::var_os("PODIUM_NO_AUTO_HIDE").is_some();
-    // Layer shell grabs the keyboard exclusively, and on X11 the window manager
-    // gives the fullscreen window real focus, so focus loss there is reliable.
-    // The Wayland fullscreen fallback cannot tell a focus flap from a real one.
-    let trusted_focus = matches!(
-        state.overlay_mode.get(),
-        OverlayMode::LayerShell | OverlayMode::X11
-    );
-    if force_keep_open || !trusted_focus {
+    if force_keep_open {
         debug("focus-loss auto-hide disabled for this overlay mode");
         let close_state = Rc::clone(state);
         window.connect_close_request(move |window| {
@@ -1215,81 +1193,25 @@ fn launch(entry: &AppEntry, launchers: &HashMap<String, gio::AppInfo>) {
         match info.launch(files, None::<&gio::AppLaunchContext>) {
             Ok(()) => return,
             Err(error) => {
-                eprintln!("podium: GIO failed to launch {}: {error}", entry.id);
+                eprintln!("podium-x11: GIO failed to launch {}: {error}", entry.id);
             }
         }
     }
 
     let Some((program, arguments)) = entry.exec_args.split_first() else {
-        eprintln!("podium: {} has no command to run", entry.id);
+        eprintln!("podium-x11: {} has no command to run", entry.id);
         return;
     };
 
     if let Err(error) = std::process::Command::new(program).args(arguments).spawn() {
-        eprintln!("podium: failed to spawn {program}: {error}");
+        eprintln!("podium-x11: failed to spawn {program}: {error}");
     }
-}
-
-fn setup_overlay(window: &gtk::ApplicationWindow, session: &SessionInfo) -> OverlayMode {
-    if session.is_x11() {
-        // No layer shell on X11: a managed fullscreen window, kept out of
-        // taskbars and pagers by `platform::install_window_hints`.
-        window.fullscreen();
-        return OverlayMode::X11;
-    }
-    setup_wayland_overlay(window)
-}
-
-#[cfg(all(feature = "layer-shell", target_os = "linux"))]
-fn setup_wayland_overlay(window: &gtk::ApplicationWindow) -> OverlayMode {
-    use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-
-    if gtk4_layer_shell::is_supported() {
-        window.init_layer_shell();
-        window.set_namespace(Some("podium"));
-        window.set_layer(Layer::Overlay);
-        for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
-            window.set_anchor(edge, true);
-        }
-        window.set_exclusive_zone(-1);
-        window.set_keyboard_mode(KeyboardMode::Exclusive);
-        return OverlayMode::LayerShell;
-    }
-    window.fullscreen();
-    OverlayMode::Fullscreen
-}
-
-#[cfg(not(all(feature = "layer-shell", target_os = "linux")))]
-fn setup_wayland_overlay(window: &gtk::ApplicationWindow) -> OverlayMode {
-    window.fullscreen();
-    OverlayMode::Fullscreen
-}
-
-/// How the overlay surface was created.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(
-    not(all(feature = "layer-shell", target_os = "linux")),
-    allow(dead_code)
-)]
-enum OverlayMode {
-    LayerShell,
-    Fullscreen,
-    /// Managed fullscreen toplevel on X11.
-    X11,
 }
 
 fn debug(message: &str) {
     if std::env::var_os("PODIUM_DEBUG").is_some() {
-        eprintln!("podium: {message}");
+        eprintln!("podium-x11: {message}");
     }
-}
-
-/// Whether the binary was built with the optional layer-shell feature.
-///
-/// Detecting a compositor capability is not enough: a build without the
-/// feature always uses the fullscreen fallback.
-pub fn layer_shell_compiled() -> bool {
-    cfg!(all(feature = "layer-shell", target_os = "linux"))
 }
 
 /// Version of the GTK4 runtime podium was linked against, for `podium doctor`.

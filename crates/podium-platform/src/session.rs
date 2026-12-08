@@ -1,50 +1,25 @@
-//! Session and compositor detection.
+//! X11 session detection for podium-x11.
 //!
-//! Detection is env-var based on purpose: probing protocols happens later, in
-//! the UI layer, once a `GdkDisplay` exists. This module answers the cheap
-//! questions that decide packaging, hotkey strategy and fallback behaviour.
+//! podium-x11 is X11-only by design: the Wayland launcher is a separate
+//! application and package (`podium`). Detection is env-var based on purpose;
+//! probing the display happens in the UI layer once a `GdkDisplay` exists.
+//! This module answers the cheap question that decides whether the launcher
+//! may start at all.
 
 use thiserror::Error;
 
 /// Which display server the process is talking to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionKind {
-    Wayland,
     X11,
+    Wayland,
     Unknown,
-}
-
-/// A compositor worth special-casing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Compositor {
-    Niri,
-    Hyprland,
-    Sway,
-    Kde,
-    Gnome,
-    /// Another Wayland compositor, most likely wlroots based.
-    OtherWayland,
-    Unknown,
-}
-
-/// How the launcher surface should be created.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OverlayStrategy {
-    /// `zwlr_layer_shell_v1` with an exclusive keyboard focus surface.
-    LayerShell,
-    /// Plain fullscreen `xdg_toplevel`; GNOME has no layer shell.
-    FullscreenFallback,
-    /// X11: a plain fullscreen toplevel plus `skip-taskbar`/`skip-pager`
-    /// hints. There is no layer shell on X11, and override-redirect windows
-    /// are hard to focus, so the window manager keeps managing the window.
-    X11Fullscreen,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionInfo {
     pub kind: SessionKind,
-    pub compositor: Compositor,
-    /// XDG_CURRENT_DESKTOP split on `:`.
+    /// `XDG_CURRENT_DESKTOP` split on `:`.
     pub desktops: Vec<String>,
 }
 
@@ -64,8 +39,8 @@ impl SessionInfo {
         let display = get("DISPLAY", &mut lookup);
 
         let kind = match session_type.as_deref() {
-            Some("wayland") => SessionKind::Wayland,
             Some("x11") => SessionKind::X11,
+            Some("wayland") => SessionKind::Wayland,
             _ if wayland => SessionKind::Wayland,
             _ if display.is_some() => SessionKind::X11,
             _ => SessionKind::Unknown,
@@ -82,56 +57,18 @@ impl SessionInfo {
             })
             .unwrap_or_default();
 
-        let compositor = if get("NIRI_SOCKET", &mut lookup).is_some() {
-            Compositor::Niri
-        } else if get("HYPRLAND_INSTANCE_SIGNATURE", &mut lookup).is_some() {
-            Compositor::Hyprland
-        } else if get("SWAYSOCK", &mut lookup).is_some() {
-            Compositor::Sway
-        } else if desktops.iter().any(|name| name.eq_ignore_ascii_case("KDE")) {
-            Compositor::Kde
-        } else if desktops
-            .iter()
-            .any(|name| name.eq_ignore_ascii_case("GNOME"))
-        {
-            Compositor::Gnome
-        } else if kind == SessionKind::Wayland {
-            Compositor::OtherWayland
-        } else {
-            Compositor::Unknown
-        };
-
-        Self {
-            kind,
-            compositor,
-            desktops,
-        }
-    }
-
-    pub fn overlay_strategy(&self) -> OverlayStrategy {
-        if self.kind == SessionKind::X11 {
-            return OverlayStrategy::X11Fullscreen;
-        }
-        match self.compositor {
-            Compositor::Gnome => OverlayStrategy::FullscreenFallback,
-            Compositor::Niri
-            | Compositor::Hyprland
-            | Compositor::Sway
-            | Compositor::Kde
-            | Compositor::OtherWayland => OverlayStrategy::LayerShell,
-            Compositor::Unknown => OverlayStrategy::FullscreenFallback,
-        }
+        Self { kind, desktops }
     }
 
     pub fn is_x11(&self) -> bool {
         self.kind == SessionKind::X11
     }
 
-    /// Fail when the session cannot host the launcher at all. Both Wayland and
-    /// X11 are supported now; only a session with no display is refused.
-    pub fn require_supported(&self) -> Result<(), SessionError> {
+    /// Fail with a message that points Wayland users at the other application.
+    pub fn require_x11(&self) -> Result<(), SessionError> {
         match self.kind {
-            SessionKind::Wayland | SessionKind::X11 => Ok(()),
+            SessionKind::X11 => Ok(()),
+            SessionKind::Wayland => Err(SessionError::Wayland),
             SessionKind::Unknown => Err(SessionError::Unknown),
         }
     }
@@ -139,7 +76,11 @@ impl SessionInfo {
 
 #[derive(Debug, Error)]
 pub enum SessionError {
-    #[error("could not detect a display session; is WAYLAND_DISPLAY or DISPLAY set?")]
+    #[error(
+        "podium-x11 requires an X11 session; this is a Wayland session (use the Wayland podium instead)"
+    )]
+    Wayland,
+    #[error("could not detect an X11 session; is DISPLAY set?")]
     Unknown,
 }
 
@@ -161,49 +102,23 @@ mod tests {
     }
 
     #[test]
-    fn detects_wayland() {
-        let session = info(&[("WAYLAND_DISPLAY", "wayland-1")]);
-        assert_eq!(session.kind, SessionKind::Wayland);
-        assert_eq!(session.overlay_strategy(), OverlayStrategy::LayerShell);
-    }
-
-    #[test]
-    fn detects_niri() {
-        let session = info(&[
-            ("WAYLAND_DISPLAY", "wayland-1"),
-            ("NIRI_SOCKET", "/run/user/1000/niri.wayland-1.sock"),
-            ("XDG_CURRENT_DESKTOP", "niri"),
-        ]);
-        assert_eq!(session.compositor, Compositor::Niri);
-        assert_eq!(session.overlay_strategy(), OverlayStrategy::LayerShell);
-    }
-
-    #[test]
-    fn gnome_falls_back_to_a_fullscreen_window() {
-        let session = info(&[
-            ("WAYLAND_DISPLAY", "wayland-0"),
-            ("XDG_CURRENT_DESKTOP", "GNOME"),
-        ]);
-        assert_eq!(session.compositor, Compositor::Gnome);
-        assert_eq!(
-            session.overlay_strategy(),
-            OverlayStrategy::FullscreenFallback
-        );
-    }
-
-    #[test]
-    fn x11_uses_a_fullscreen_window() {
+    fn detects_x11_from_the_session_type() {
         let session = info(&[("DISPLAY", ":0"), ("XDG_SESSION_TYPE", "x11")]);
         assert_eq!(session.kind, SessionKind::X11);
         assert!(session.is_x11());
-        assert!(session.require_supported().is_ok());
-        assert_eq!(session.overlay_strategy(), OverlayStrategy::X11Fullscreen);
+        assert!(session.require_x11().is_ok());
+    }
+
+    #[test]
+    fn detects_x11_from_display_alone() {
+        let session = info(&[("DISPLAY", ":0.0")]);
+        assert_eq!(session.kind, SessionKind::X11);
     }
 
     #[test]
     fn x11_wins_over_a_stale_wayland_display() {
-        // Some X11 sessions keep WAYLAND_DISPLAY exported; XDG_SESSION_TYPE is
-        // the deciding hint, and DISPLAY alone still means X11.
+        // X11 sessions sometimes keep WAYLAND_DISPLAY exported; the session
+        // type is the deciding hint.
         let session = info(&[
             ("XDG_SESSION_TYPE", "x11"),
             ("DISPLAY", ":0"),
@@ -213,9 +128,27 @@ mod tests {
     }
 
     #[test]
+    fn wayland_is_rejected_with_a_pointer_to_podium() {
+        let session = info(&[("WAYLAND_DISPLAY", "wayland-0")]);
+        assert_eq!(session.kind, SessionKind::Wayland);
+        assert!(matches!(
+            session.require_x11(),
+            Err(SessionError::Wayland)
+        ));
+        let message = SessionError::Wayland.to_string();
+        assert!(message.contains("Wayland podium"), "{message}");
+    }
+
+    #[test]
     fn unknown_session_is_rejected() {
         let session = info(&[]);
         assert_eq!(session.kind, SessionKind::Unknown);
-        assert!(session.require_supported().is_err());
+        assert!(session.require_x11().is_err());
+    }
+
+    #[test]
+    fn desktops_are_split() {
+        let session = info(&[("DISPLAY", ":0"), ("XDG_CURRENT_DESKTOP", "XFCE:KDE")]);
+        assert_eq!(session.desktops, ["XFCE", "KDE"]);
     }
 }

@@ -1,6 +1,6 @@
 [package]
-name = "podium"
-description = "A macOS Launchpad style application launcher for Wayland"
+name = "podium-x11"
+description = "A macOS Launchpad style application launcher for X11"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 autobins = false
 
 [[bin]]
-name = "podium-launcher"
+name = "podium-x11"
 path = "src/main.rs"
 
 [dependencies]
@@ -18,9 +18,6 @@ podium-ui = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
-
-[features]
-layer-shell = ["podium-ui/layer-shell"]
 
 [lints]
 workspace = true

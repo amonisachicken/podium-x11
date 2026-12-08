@@ -14,11 +14,11 @@ const DEFAULT_SCRIM_ALPHA: f32 = 0.55;
 
 /// Find a wallpaper image for the current desktop.
 ///
-/// X11 has no wallpaper standard: the common tools each keep their own state,
-/// so the X11 order starts with `feh` (the setup this port targets), then
-/// nitrogen, then Xfce. The test order for every source is "the last file that
-/// still exists", because they all keep stale paths around.
-pub fn detect(is_x11: bool) -> Option<PathBuf> {
+/// X11 has no wallpaper standard: every tool keeps its own state, so the order
+/// starts with the X11-native sources (`feh`, nitrogen, Xfce) and only then
+/// falls back to the desktop environments. Every candidate is checked for
+/// existence, because they all keep stale paths around.
+pub fn detect() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("PODIUM_WALLPAPER")
         .map(PathBuf::from)
         .filter(|path| path.is_file())
@@ -26,18 +26,12 @@ pub fn detect(is_x11: bool) -> Option<PathBuf> {
         return Some(path);
     }
 
-    if is_x11 {
-        let x11 = feh_background()
-            .or_else(nitrogen_background)
-            .or_else(xfce_background);
-        if x11.is_some() {
-            return x11;
-        }
-    }
-
-    gnome_background()
+    feh_background()
+        .or_else(nitrogen_background)
+        .or_else(xfce_background)
+        .or_else(gnome_background)
         .or_else(kde_background)
-        .or_else(sway_background)
+        .or_else(i3_background)
 }
 
 fn config_home() -> Option<PathBuf> {
@@ -168,9 +162,9 @@ fn kde_background() -> Option<PathBuf> {
     None
 }
 
-fn sway_background() -> Option<PathBuf> {
+fn i3_background() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    for name in [".config/sway/config", ".config/i3/config"] {
+    for name in [".config/i3/config"] {
         let Ok(text) = std::fs::read_to_string(home.join(name)) else {
             continue;
         };

@@ -11,11 +11,7 @@ podium-core = { workspace = true }
 podium-platform = { workspace = true }
 serde = { workspace = true }
 gtk = { workspace = true }
-gtk4-layer-shell = { workspace = true, optional = true }
 toml = { workspace = true }
-
-[features]
-layer-shell = ["dep:gtk4-layer-shell"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # X11 backend access: skip-taskbar/pager hints and the window XID.

@@ -117,14 +117,14 @@ impl XdgPaths {
         deduped
     }
 
-    /// `$XDG_CONFIG_HOME/podium`, the user-facing configuration directory.
+    /// `$XDG_CONFIG_HOME/podium-x11`, the user-facing configuration directory.
     pub fn podium_config_dir(&self) -> PathBuf {
-        self.config_home.join("podium")
+        self.config_home.join("podium-x11")
     }
 
-    /// `$XDG_CACHE_HOME/podium`, for icon and scan caches.
+    /// `$XDG_CACHE_HOME/podium-x11`, for icon and scan caches.
     pub fn podium_cache_dir(&self) -> PathBuf {
-        self.cache_home.join("podium")
+        self.cache_home.join("podium-x11")
     }
 }
 

@@ -1,6 +1,6 @@
 //! Saving and loading the layout.
 //!
-//! The layout lives in `$XDG_CONFIG_HOME/podium/layout.json`. Writes go through
+//! The layout lives in `$XDG_CONFIG_HOME/podium-x11/layout.json`. Writes go through
 //! a temporary file in the same directory followed by `rename`, so a crash can
 //! never leave a half written layout behind.
 
@@ -38,7 +38,7 @@ pub enum PersistError {
     },
 }
 
-/// `$XDG_CONFIG_HOME/podium/layout.json`.
+/// `$XDG_CONFIG_HOME/podium-x11/layout.json`.
 pub fn layout_path(xdg: &XdgPaths) -> PathBuf {
     xdg.podium_config_dir().join("layout.json")
 }

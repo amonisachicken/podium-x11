@@ -1598,7 +1598,7 @@ impl PodiumGrid {
                         uri.as_str(),
                         None::<&gtk::gio::AppLaunchContext>,
                     ) {
-                        eprintln!("podium: cannot open {}: {error}", parent.display());
+                        eprintln!("podium-x11: cannot open {}: {error}", parent.display());
                     }
                 }
             });
@@ -1618,9 +1618,9 @@ impl PodiumGrid {
         }
         menu.append(&copy);
 
-        if let Some(dock) = crate::dock::Dock::detect() {
+        if let Some(dock) = crate::plank::Plank::detect() {
             menu.append(&separator());
-            let pinned = dock.is_pinned(app.id.as_str(), &app.source);
+            let pinned = dock.is_pinned(&app.source);
             let pin = menu_button(if pinned {
                 messages.already_in_dock()
             } else {
@@ -1631,9 +1631,9 @@ impl PodiumGrid {
                 let popover = popover.clone();
                 pin.connect_clicked(move |_| {
                     popover.popdown();
-                    match dock.pin(app.id.as_str(), &app.source) {
-                        Ok(()) => debug_log(&format!("pinned {} to the dock", app.id)),
-                        Err(error) => eprintln!("podium: failed to pin to the dock: {error}"),
+                    match dock.pin(&app.source) {
+                        Ok(_) => debug_log(&format!("pinned {} to Plank", app.id)),
+                        Err(error) => eprintln!("podium-x11: failed to pin to the dock: {error}"),
                     }
                 });
             }
@@ -2452,7 +2452,7 @@ impl PodiumGrid {
         if self.imp().last_size.get() != size {
             self.imp().last_size.set(size);
             if std::env::var_os("PODIUM_DEBUG").is_some() {
-                eprintln!("podium: grid size {size:?}");
+                eprintln!("podium-x11: grid size {size:?}");
             }
         }
 
@@ -3166,7 +3166,7 @@ impl PodiumGrid {
 
 fn debug_log(message: &str) {
     if std::env::var_os("PODIUM_DEBUG").is_some() {
-        eprintln!("podium: {message}");
+        eprintln!("podium-x11: {message}");
     }
 }
 
