@@ -17,8 +17,8 @@
       (configurable in <code>settings.toml</code>), runs as a managed fullscreen window that
       stays out of taskbars, and can pin applications into a running Plank dock.</p>
     <p>This is the X11-only sibling of the Wayland launcher
-      <a href="https://github.com/amonisachicken/podium">podium</a>; the two
-      applications are installed side by side and keep separate settings.</p>
+      podium; the two applications are installed side by side and keep separate
+      settings.</p>
     <ul>
       <li>Paginated icon grid with folders and drag and drop</li>
       <li>Search by name, pinyin or pinyin initials</li>

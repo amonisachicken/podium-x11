@@ -131,10 +131,7 @@ mod tests {
     fn wayland_is_rejected_with_a_pointer_to_podium() {
         let session = info(&[("WAYLAND_DISPLAY", "wayland-0")]);
         assert_eq!(session.kind, SessionKind::Wayland);
-        assert!(matches!(
-            session.require_x11(),
-            Err(SessionError::Wayland)
-        ));
+        assert!(matches!(session.require_x11(), Err(SessionError::Wayland)));
         let message = SessionError::Wayland.to_string();
         assert!(message.contains("Wayland podium"), "{message}");
     }
