@@ -16,7 +16,6 @@ optdepends=(
     'plank: pin applications from the context menu'
     'podium-launcher: the Wayland launcher (install it for Wayland sessions)'
 )
-provides=("$pkgname")
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('d7b1f940e39076eec4d86a974f4ef9dded50c115b666f0fd7dc8efca8ab95b22')
 

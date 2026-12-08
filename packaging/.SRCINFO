@@ -14,7 +14,6 @@ pkgbase = podium-x11
 	optdepends = picom: compositing for the transparent overlay
 	optdepends = plank: pin applications from the context menu
 	optdepends = podium-launcher: the Wayland launcher (install it for Wayland sessions)
-	provides = podium-x11
 	source = podium-x11-0.1.0.tar.gz::https://github.com/amonisachicken/podium-x11/archive/v0.1.0.tar.gz
 	sha256sums = d7b1f940e39076eec4d86a974f4ef9dded50c115b666f0fd7dc8efca8ab95b22
 
