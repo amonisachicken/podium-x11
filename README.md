@@ -69,11 +69,20 @@ autostart preload. Pass `--no-autostart` to skip the preload, or `--uninstall` t
 curl -fsSL https://raw.githubusercontent.com/amonisachicken/podium-x11/main/install.sh | sh -s -- --uninstall
 ```
 
-Arch-based distributions can build the package from [packaging/PKGBUILD](packaging/PKGBUILD):
+Arch-based distributions can install the AUR package `podium-x11` (the Wayland launcher is
+`podium-launcher`; both can be installed side by side):
+
+```sh
+paru -S podium-x11        # or yay -S podium-x11
+```
+
+Or build the local package from [packaging/PKGBUILD](packaging/PKGBUILD):
 
 ```sh
 cd packaging && makepkg -si
 ```
+
+See [packaging/README.md](packaging/README.md) for the AUR release flow.
 
 See [docs/install.md](docs/install.md) for the installed file layout and source builds.
 
