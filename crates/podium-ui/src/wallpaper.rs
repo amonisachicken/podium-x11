@@ -2,6 +2,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use gtk::gdk;
 use gtk::gsk;
@@ -98,14 +100,110 @@ fn nitrogen_candidates(text: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Xfce stores the desktop wallpaper in `xfce4-desktop.xml`
-/// (`property name="last-image"`).
+/// Xfce keeps the live desktop wallpaper in the xfconf daemon. The XML file
+/// under `~/.config/xfce4/xfconf/...` is only a cache that xfconfd may not
+/// flush until it exits, so an untouched session can have empty
+/// `last-image` properties in the file while there is a real wallpaper in
+/// memory. Ask `xfconf-query` first and fall back to the XML file.
 fn xfce_background() -> Option<PathBuf> {
+    xfce_xfconf_background().or_else(xfce_xml_background)
+}
+
+fn xfce_xml_background() -> Option<PathBuf> {
     let text = std::fs::read_to_string(
         config_home()?.join("xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"),
     )
     .ok()?;
     first_existing(xfce_candidates(&text))
+}
+
+fn xfce_xfconf_background() -> Option<PathBuf> {
+    static CACHE: OnceLock<Mutex<XfceQueryCache>> = OnceLock::new();
+    const TTL: Duration = Duration::from_secs(5);
+    let cache = CACHE.get_or_init(|| Mutex::new(XfceQueryCache::default()));
+    let now = Instant::now();
+    if let Ok(entry) = cache.lock()
+        && let Some(checked_at) = entry.checked_at
+        && now.duration_since(checked_at) < TTL
+    {
+        return entry.path.clone();
+    }
+    let path = query_xfconf_wallpaper();
+    if let Ok(mut entry) = cache.lock() {
+        entry.checked_at = Some(now);
+        entry.path = path.clone();
+    }
+    path
+}
+
+#[derive(Default)]
+struct XfceQueryCache {
+    checked_at: Option<Instant>,
+    path: Option<PathBuf>,
+}
+
+/// Ask xfconf for the current `xfce4-desktop` wallpaper. `xfconf-query` is part
+/// of Xfce, so it is present whenever xfconf is the wallpaper store; when it is
+/// missing (or the daemon is not reachable) this returns `None` and the caller
+/// falls back to parsing the XML file.
+fn query_xfconf_wallpaper() -> Option<PathBuf> {
+    let listing = std::process::Command::new("xfconf-query")
+        .args(["-c", "xfce4-desktop", "-l"])
+        .output()
+        .ok()?;
+    if !listing.status.success() {
+        return None;
+    }
+    let listing = String::from_utf8_lossy(&listing.stdout);
+    for property in xfce_property_order(&listing) {
+        let Ok(output) = std::process::Command::new("xfconf-query")
+            .args(["-c", "xfce4-desktop", "-p", &property])
+            .output()
+        else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let value = String::from_utf8_lossy(&output.stdout);
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        let path = value_to_path(value);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Order the `xfce4-desktop` properties to try: `last-image` before
+/// `image-path`, monitor 0 before other monitors. Older Xfce stored the
+/// wallpaper per workspace (`workspace0/last-image`).
+fn xfce_property_order(listing: &str) -> Vec<String> {
+    let mut properties: Vec<String> = listing
+        .lines()
+        .map(str::trim)
+        .filter(|property| property.ends_with("/last-image") || property.ends_with("/image-path"))
+        .map(str::to_owned)
+        .collect();
+    properties.sort_by_key(|property| {
+        let kind = if property.ends_with("/last-image") {
+            0
+        } else {
+            1
+        };
+        let monitor = property
+            .split('/')
+            .find_map(|part| {
+                part.strip_prefix("monitor")
+                    .and_then(|number| number.parse::<u32>().ok())
+            })
+            .unwrap_or(u32::MAX);
+        (kind, monitor, property.clone())
+    });
+    properties
 }
 
 fn xfce_candidates(text: &str) -> Vec<PathBuf> {
@@ -414,6 +512,26 @@ mod tests {
         // Unrelated properties are ignored.
         assert!(
             xfce_candidates(r##"<property name="color1" type="string" value="#000"/>"##).is_empty()
+        );
+    }
+
+    #[test]
+    fn xfce_properties_prefer_last_image_and_monitor_zero() {
+        let listing = concat!(
+            "/backdrop/screen0/monitor1/last-image\n",
+            "/backdrop/screen0/monitor0/image-path\n",
+            "/backdrop/screen0/monitor0/last-image\n",
+            "/backdrop/screen0/monitor1/image-path\n",
+            "/desktop-icons/confirm-sorting\n",
+        );
+        assert_eq!(
+            xfce_property_order(listing),
+            [
+                "/backdrop/screen0/monitor0/last-image",
+                "/backdrop/screen0/monitor1/last-image",
+                "/backdrop/screen0/monitor0/image-path",
+                "/backdrop/screen0/monitor1/image-path",
+            ]
         );
     }
 

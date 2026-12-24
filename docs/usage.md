@@ -60,7 +60,12 @@ X11 没有壁纸标准，podium-x11 按下面的顺序找，取第一个存在�
 1. `PODIUM_WALLPAPER` 环境变量；
 2. `~/.fehbg`（`feh --bg-scale ...` 的最后一张）；
 3. `~/.config/nitrogen/bg-saved.cfg` 的 `file=`；
-4. `~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml` 的 `last-image`；
+4. Xfce：先通过 `xfconf-query -c xfce4-desktop -l` 查询 xfconf 守护进程里的当前
+   `last-image`（没有时再试 `image-path`，按 monitor0 优先），文件不存在或
+   `xfconf-query` 不可用时再读
+   `~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml` 的 `last-image`
+   作为回退。xfconfd 不一定会把当前值及时落盘，XML 里可能是空的 `type="empty"`，
+   所以不能只靠 XML；
 5. GNOME / KDE 的既有配置；
 6. i3 配置里的 `output ... bg ...`。
 
