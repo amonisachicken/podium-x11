@@ -30,9 +30,13 @@ Wayland 壁纸源），会话检测只接受 X11——在 Wayland 会话启动�
 - 旧实现只解析 `~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml`；
   xfconfd 在会话里可能长时间不把值刷到该 XML（`last-image` 显示为 `type="empty"`），
   于是会回退到 GNOME 的 gsettings，拿到发行版的 `desktop-background.xml` 而不是真正的壁纸。
-- 现在先调用 `xfconf-query -c xfce4-desktop -l` 找 `last-image`/`image-path`，
-  再用 `xfconf-query -p` 读值并检查文件存在；XML 解析只作回退。查询结果缓存 5 秒，
-  避免 2 秒轮询时反复启动进程。
+- 现在先调用 `xfconf-query -c xfce4-desktop -l` 找当前壁纸，再用 `xfconf-query -p`
+  读值并检查文件存在；XML 解析只作回退。查询结果缓存 5 秒，避免 2 秒轮询时反复启动进程。
+- **2026-12-24 追加修复**：Xfce 4.20 把当前壁纸放在
+  `monitor<名字>/workspace<N>/last-image`（本机 `monitorLVDS-1/workspace0/last-image`），
+  而 `monitor0/last-image`/`monitor1/last-image` 可能是发行版默认值、不随用户设置更新。
+  因此属性优先级改为 workspace 级 `last-image` → `image-path` → `last-image`；
+  XML 回退也解析完整层级后按同一优先级选择，避免读到旧的默认壁纸。
 
 ## 调试变量
 

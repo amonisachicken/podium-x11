@@ -178,9 +178,12 @@ fn query_xfconf_wallpaper() -> Option<PathBuf> {
     None
 }
 
-/// Order the `xfce4-desktop` properties to try: `last-image` before
-/// `image-path`, monitor 0 before other monitors. Older Xfce stored the
-/// wallpaper per workspace (`workspace0/last-image`).
+/// Order the `xfce4-desktop` properties to try. Xfce 4.20 keeps the actual
+/// per-workspace wallpaper in `monitor<name>/workspace<number>/last-image`
+/// (`monitorLVDS-1/workspace0/last-image` on a MacBook), while the older
+/// `monitor0/last-image` / `monitor1/last-image` entries can remain at the
+/// distro default even after the user picks another wallpaper. Prefer
+/// workspace-specific `last-image`, then `image-path`, then plain `last-image`.
 fn xfce_property_order(listing: &str) -> Vec<String> {
     let mut properties: Vec<String> = listing
         .lines()
@@ -188,43 +191,85 @@ fn xfce_property_order(listing: &str) -> Vec<String> {
         .filter(|property| property.ends_with("/last-image") || property.ends_with("/image-path"))
         .map(str::to_owned)
         .collect();
-    properties.sort_by_key(|property| {
-        let kind = if property.ends_with("/last-image") {
-            0
-        } else {
-            1
-        };
-        let monitor = property
-            .split('/')
-            .find_map(|part| {
-                part.strip_prefix("monitor")
-                    .and_then(|number| number.parse::<u32>().ok())
-            })
-            .unwrap_or(u32::MAX);
-        (kind, monitor, property.clone())
-    });
+    properties.sort_by_key(|property| xfce_sort_key(property));
     properties
 }
 
+fn xfce_sort_key(property: &str) -> (u8, u8, u32, String) {
+    let workspace_last_image = property.contains("/workspace") && property.ends_with("/last-image");
+    let rank = if workspace_last_image {
+        0
+    } else if property.ends_with("/image-path") {
+        1
+    } else {
+        2
+    };
+    let (monitor_kind, monitor_number) = property
+        .split('/')
+        .find_map(|part| {
+            let rest = part.strip_prefix("monitor")?;
+            Some(match rest.parse::<u32>() {
+                Ok(number) => (0u8, number),
+                Err(_) => (1u8, 0),
+            })
+        })
+        .unwrap_or((2u8, 0));
+    (rank, monitor_kind, monitor_number, property.to_string())
+}
+
 fn xfce_candidates(text: &str) -> Vec<PathBuf> {
+    let mut entries: Vec<(String, PathBuf)> = xfce_xml_property_values(text)
+        .into_iter()
+        .filter(|(property, _)| {
+            property.ends_with("/last-image") || property.ends_with("/image-path")
+        })
+        .map(|(property, value)| (property, value_to_path(&value)))
+        .collect();
+    entries.sort_by_key(|(property, _)| xfce_sort_key(property));
+    entries.into_iter().map(|(_, path)| path).collect()
+}
+
+/// Extract `(full_property_path, value)` pairs from an `xfce4-desktop.xml`
+/// file. The fallback is only used when `xfconf-query` is unavailable, but it
+/// should still prefer the workspace-specific current wallpaper over the
+/// possibly stale `monitor0/last-image` entry in the XML.
+fn xfce_xml_property_values(text: &str) -> Vec<(String, String)> {
+    let mut stack: Vec<String> = Vec::new();
     let mut out = Vec::new();
-    for line in text.lines() {
-        if !line.contains("last-image") {
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with("</property>") {
+            stack.pop();
             continue;
         }
-        let Some(start) = line.find("value=\"") else {
+        if !line.starts_with("<property ") {
+            continue;
+        }
+        let Some(name) = xml_attr(line, "name") else {
             continue;
         };
-        let rest = &line[start + "value=\"".len()..];
-        let Some(end) = rest.find('"') else {
-            continue;
-        };
-        let value = &rest[..end];
-        if !value.is_empty() {
-            out.push(value_to_path(value));
+        if let Some(value) = xml_attr(line, "value") {
+            let mut path = String::from("/");
+            if !stack.is_empty() {
+                path.push_str(&stack.join("/"));
+                path.push('/');
+            }
+            path.push_str(&name);
+            out.push((path, value));
+        }
+        if !line.ends_with("/>") {
+            stack.push(name);
         }
     }
     out
+}
+
+fn xml_attr(line: &str, attr: &str) -> Option<String> {
+    let needle = format!("{attr}=\"");
+    let start = line.find(&needle)? + needle.len();
+    let rest = &line[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
 }
 
 fn gnome_background() -> Option<PathBuf> {
@@ -506,9 +551,32 @@ mod tests {
     }
 
     #[test]
-    fn xfce_reads_last_image_values() {
-        let text = r#"<property name="last-image" type="string" value="/home/me/b.png"/>"#;
-        assert_eq!(xfce_candidates(text), [PathBuf::from("/home/me/b.png")]);
+    fn xfce_xml_prefers_workspace_last_image_over_monitor0_last_image() {
+        let text = r#"
+<channel name="xfce4-desktop" version="1.0">
+  <property name="backdrop" type="empty">
+    <property name="screen0" type="empty">
+      <property name="monitor0" type="empty">
+        <property name="image-path" type="string" value="/home/me/current.png"/>
+        <property name="last-image" type="string" value="/home/me/stale.png"/>
+      </property>
+      <property name="monitorLVDS-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="last-image" type="string" value="/home/me/current-ws.png"/>
+        </property>
+      </property>
+    </property>
+  </property>
+</channel>
+"#;
+        assert_eq!(
+            xfce_candidates(text),
+            [
+                PathBuf::from("/home/me/current-ws.png"),
+                PathBuf::from("/home/me/current.png"),
+                PathBuf::from("/home/me/stale.png"),
+            ]
+        );
         // Unrelated properties are ignored.
         assert!(
             xfce_candidates(r##"<property name="color1" type="string" value="#000"/>"##).is_empty()
@@ -516,21 +584,23 @@ mod tests {
     }
 
     #[test]
-    fn xfce_properties_prefer_last_image_and_monitor_zero() {
+    fn xfce_properties_prefer_workspace_then_image_path_then_last_image() {
         let listing = concat!(
-            "/backdrop/screen0/monitor1/last-image\n",
             "/backdrop/screen0/monitor0/image-path\n",
             "/backdrop/screen0/monitor0/last-image\n",
             "/backdrop/screen0/monitor1/image-path\n",
+            "/backdrop/screen0/monitor1/last-image\n",
+            "/backdrop/screen0/monitorLVDS-1/workspace0/last-image\n",
             "/desktop-icons/confirm-sorting\n",
         );
         assert_eq!(
             xfce_property_order(listing),
             [
-                "/backdrop/screen0/monitor0/last-image",
-                "/backdrop/screen0/monitor1/last-image",
+                "/backdrop/screen0/monitorLVDS-1/workspace0/last-image",
                 "/backdrop/screen0/monitor0/image-path",
                 "/backdrop/screen0/monitor1/image-path",
+                "/backdrop/screen0/monitor0/last-image",
+                "/backdrop/screen0/monitor1/last-image",
             ]
         );
     }
