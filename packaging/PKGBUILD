@@ -17,7 +17,7 @@ optdepends=(
     'podium-launcher: the Wayland launcher (install it for Wayland sessions)'
 )
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('455fb89977375453ab7121a7720225d0df47d475eb7a161235aaef28d4dcc920')
+sha256sums=('c1649fab798a327db393e616d4660ca1b2cb4467b1ae26c7c28c5bb122aa4b80')
 
 build() {
     cd "$pkgname-$pkgver"
