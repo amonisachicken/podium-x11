@@ -31,7 +31,7 @@ pub fn detect() -> Option<PathBuf> {
     feh_background()
         .or_else(nitrogen_background)
         .or_else(xfce_background)
-        .or_else(gnome_background)
+        .or_else(desktop_background)
         .or_else(kde_background)
         .or_else(i3_background)
 }
@@ -270,6 +270,43 @@ fn xml_attr(line: &str, attr: &str) -> Option<String> {
     let rest = &line[start..];
     let end = rest.find('"')?;
     Some(rest[..end].to_string())
+}
+
+/// Read the GSettings wallpaper for GNOME or MATE. Both schemas can be
+/// installed at once, and the GNOME key often points at a distribution
+/// fallback on a MATE session, so prefer the schema owned by the running
+/// desktop.
+fn desktop_background() -> Option<PathBuf> {
+    let session = podium_platform::SessionInfo::detect();
+    desktop_background_for(&session.desktops, mate_background(), gnome_background())
+}
+
+fn desktop_background_for(
+    desktops: &[String],
+    mate: Option<PathBuf>,
+    gnome: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if desktops
+        .iter()
+        .any(|desktop| desktop.eq_ignore_ascii_case("MATE"))
+    {
+        mate.or(gnome)
+    } else {
+        gnome.or(mate)
+    }
+}
+
+/// MATE stores its current desktop wallpaper in
+/// `org.mate.background picture-filename`.
+fn mate_background() -> Option<PathBuf> {
+    let schema = gtk::gio::SettingsSchemaSource::default()?.lookup("org.mate.background", true)?;
+    if !schema.has_key("picture-filename") {
+        return None;
+    }
+    let settings = gtk::gio::Settings::new("org.mate.background");
+    let raw = settings.string("picture-filename");
+    let path = value_to_path(&raw);
+    path.is_file().then_some(path)
 }
 
 fn gnome_background() -> Option<PathBuf> {
@@ -610,6 +647,41 @@ mod tests {
         assert_eq!(
             value_to_path("file:///home/me/c%20d.png"),
             PathBuf::from("/home/me/c d.png")
+        );
+    }
+
+    #[test]
+    fn mate_session_prefers_the_mate_wallpaper() {
+        let desktops = vec!["MATE".to_owned()];
+        assert_eq!(
+            desktop_background_for(
+                &desktops,
+                Some(PathBuf::from("/home/me/mate.png")),
+                Some(PathBuf::from("/home/me/gnome.png")),
+            ),
+            Some(PathBuf::from("/home/me/mate.png"))
+        );
+    }
+
+    #[test]
+    fn other_sessions_prefer_the_gnome_wallpaper() {
+        let desktops = vec!["GNOME".to_owned()];
+        assert_eq!(
+            desktop_background_for(
+                &desktops,
+                Some(PathBuf::from("/home/me/mate.png")),
+                Some(PathBuf::from("/home/me/gnome.png")),
+            ),
+            Some(PathBuf::from("/home/me/gnome.png"))
+        );
+    }
+
+    #[test]
+    fn a_session_falls_back_when_its_preferred_wallpaper_is_unavailable() {
+        let desktops = vec!["MATE".to_owned()];
+        assert_eq!(
+            desktop_background_for(&desktops, None, Some(PathBuf::from("/home/me/gnome.png")),),
+            Some(PathBuf::from("/home/me/gnome.png"))
         );
     }
 }

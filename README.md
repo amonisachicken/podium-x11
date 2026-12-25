@@ -30,7 +30,7 @@ and used side by side without interfering with each other.
 - **Drag and drop**: reorder icons, drop onto another icon to create a folder, and drag across pages
   by holding at the screen edge.
 - **Keyboard support**: arrows, PageUp/PageDown, Enter, Escape and type-to-search.
-- **Real desktop wallpaper**: feh (`~/.fehbg`), nitrogen, Xfce, GNOME, KDE and i3 layouts are
+- **Real desktop wallpaper**: feh (`~/.fehbg`), nitrogen, Xfce, MATE, GNOME, KDE and i3 layouts are
   discovered and blurred behind the grid, with a frosted-glass folder panel.
 - **X11 native**: a managed fullscreen toplevel with `skip-taskbar`/`skip-pager` hints, re-applied
   fullscreen on every show, and an optional built-in `XGrabKey` hotkey (Super+Space by default).

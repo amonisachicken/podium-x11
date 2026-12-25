@@ -38,6 +38,14 @@ Wayland 壁纸源），会话检测只接受 X11——在 Wayland 会话启动�
   因此属性优先级改为 workspace 级 `last-image` → `image-path` → `last-image`；
   XML 回退也解析完整层级后按同一优先级选择，避免读到旧的默认壁纸。
 
+## MATE 壁纸探测（2026-12-26）
+
+- MATE 把壁纸存在 `org.mate.background` 的 `picture-filename` 中。此前探测链里没有 MATE，
+  在 MATE 会话中会回退到 GNOME 的 `org.gnome.desktop.background`，读到 Debian 的
+  `/usr/share/images/desktop-base/desktop-background.xml` 而不是用户壁纸。
+- 现在按桌面环境选择：MATE 会话先读 MATE schema，其它会话先读 GNOME；值支持普通路径和
+  `file://` URI，并在文件存在时才采用，否则回退到另一套 schema。
+
 ## 调试变量
 
 | 变量 | 作用 |

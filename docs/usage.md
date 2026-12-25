@@ -67,8 +67,10 @@ X11 没有壁纸标准，podium-x11 按下面的顺序找，取第一个存在�
    不可用时再读 `~/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml`，
    同样按上述优先级解析（含空格/属性层级）。xfconfd 不一定会把当前值及时落盘，
    XML 里可能是空的 `type="empty"`，所以不能只靠 XML；
-5. GNOME / KDE 的既有配置；
-6. i3 配置里的 `output ... bg ...`。
+5. MATE：读取 `org.mate.background` 的 `picture-filename`（MATE 桌面设置的壁纸路径）；
+   MATE 会话下优先 MATE，其它会话优先 GNOME，两者 schema 同时存在时避免读到发行版默认值；
+6. GNOME / KDE 的既有配置；
+7. i3 配置里的 `output ... bg ...`。
 
 都没有时回退为纯暗色背景。
 
